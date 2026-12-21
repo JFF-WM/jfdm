@@ -211,7 +211,25 @@ fn build_ui(app: &adw::Application, dry_run: bool) {
             .css_classes(["flat", "circular", "power"])
             .build();
         let error = error.clone();
-        b.connect_clicked(move |_| {
+        // The first click arms the button; a second one within 3 seconds confirms.
+        let pending: Rc<Cell<Option<glib::SourceId>>> = Rc::default();
+        let disarm = move |b: &gtk::Button| {
+            b.set_icon_name(icon);
+            b.set_css_classes(&["flat", "circular", "power"]);
+        };
+        b.connect_clicked(move |b| {
+            let Some(timeout) = pending.take() else {
+                b.set_label(&format!("{tip}?"));
+                b.set_css_classes(&["destructive-action"]);
+                let (button, pending_timeout) = (b.clone(), pending.clone());
+                pending.set(Some(glib::timeout_add_seconds_local_once(3, move || {
+                    pending_timeout.set(None);
+                    disarm(&button);
+                })));
+                return;
+            };
+            timeout.remove();
+            disarm(b);
             if dry_run {
                 println!("dry-run: systemctl {verb}");
             } else if !Command::new("systemctl")
