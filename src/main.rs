@@ -244,9 +244,7 @@ fn build_ui(app: &adw::Application, dry_run: bool) {
     form.append(&username);
     // One user is filled in. Several get a dropdown that drives the hidden entry.
     let users = users();
-    if users.len() == 1 && username.text().is_empty() {
-        username.set_text(&users[0]);
-    } else if users.len() > 1 {
+    if !users.is_empty() {
         let names: Vec<&str> = users.iter().map(String::as_str).collect();
         let picker = gtk::DropDown::from_strings(&names);
         let index = users
