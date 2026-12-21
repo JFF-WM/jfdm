@@ -4,8 +4,8 @@ use adw::prelude::*;
 use greetd_ipc::{codec::SyncCodec, AuthMessageType, Request, Response};
 use gtk::{gdk, gio, glib};
 use std::{
-    cell::Cell, collections::HashSet, env, fs, os::unix::net::UnixStream, process::Command, rc::Rc,
-    time::Duration,
+    cell::Cell, collections::HashSet, env, fs, os::unix::net::UnixStream, path::Path,
+    process::Command, rc::Rc, time::Duration,
 };
 
 /// Installed Wayland sessions are read from here, the first directory wins on a name clash.
@@ -165,6 +165,12 @@ fn build_ui(app: &adw::Application, dry_run: bool) {
     let sessions = sessions();
     let labels: Vec<&str> = sessions.iter().map(|s| s.name.as_str()).collect();
     let session = gtk::DropDown::from_strings(&labels);
+    // Saved beside the username. An uninstalled or unknown session falls back to the first.
+    let session_file = Path::new(&user_file).with_file_name("last-session");
+    let last = fs::read_to_string(&session_file).unwrap_or_default();
+    if let Some(index) = sessions.iter().position(|s| s.id == last.trim()) {
+        session.set_selected(index as u32);
+    }
     let button = gtk::Button::builder()
         .label("Log in")
         .css_classes(["login", "suggested-action"])
@@ -251,6 +257,7 @@ fn build_ui(app: &adw::Application, dry_run: bool) {
 
             let (app, form, password) = (app.clone(), form.clone(), password.clone());
             let (error, busy, user_file) = (error.clone(), busy.clone(), user_file.clone());
+            let (session_file, session_id) = (session_file.clone(), chosen.id.clone());
             glib::spawn_future_local(async move {
                 let name = user.clone();
                 // PAM can take seconds, so the IPC runs off the UI thread.
@@ -269,6 +276,7 @@ fn build_ui(app: &adw::Application, dry_run: bool) {
                         if !dry_run {
                             // Best effort: a read-only cache must not block the login.
                             let _ = fs::write(&user_file, &user);
+                            let _ = fs::write(&session_file, &session_id);
                         }
                         app.quit();
                     }
