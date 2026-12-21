@@ -232,12 +232,24 @@ fn build_ui(app: &adw::Application, dry_run: bool) {
             disarm(b);
             if dry_run {
                 println!("dry-run: systemctl {verb}");
-            } else if !Command::new("systemctl")
-                .arg(verb)
-                .status()
-                .is_ok_and(|s| s.success())
-            {
-                error.set_label(&format!("systemctl {verb} failed"));
+            } else {
+                // Off the UI thread: systemctl can be slow to answer.
+                let (error, b) = (error.clone(), b.clone());
+                b.set_sensitive(false);
+                glib::spawn_future_local(async move {
+                    let ok = gio::spawn_blocking(move || {
+                        Command::new("systemctl")
+                            .arg(verb)
+                            .status()
+                            .is_ok_and(|s| s.success())
+                    })
+                    .await
+                    .unwrap_or(false);
+                    if !ok {
+                        error.set_label(&format!("systemctl {verb} failed"));
+                    }
+                    b.set_sensitive(true);
+                });
             }
         });
         power.append(&b);
