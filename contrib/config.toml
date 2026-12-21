@@ -1,0 +1,9 @@
+# /etc/greetd/config.toml
+[terminal]
+# safe testing: leaves your VT 1 session alone
+vt = 2
+
+[default_session]
+# must match the user your distro's greetd package creates
+user = "greeter"
+command = "env JFF_CONFIG=/etc/greetd/jff-greeter.kdl JFF_TERMINAL=/bin/false dbus-run-session jff"

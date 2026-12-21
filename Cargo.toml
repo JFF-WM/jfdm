@@ -1,0 +1,15 @@
+[package]
+name = "jfdm"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.9" }
+adw = { package = "libadwaita", version = "0.7" }
+greetd_ipc = { version = "0.10", features = ["sync-codec"] }
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1

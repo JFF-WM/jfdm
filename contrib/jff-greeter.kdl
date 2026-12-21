@@ -1,0 +1,8 @@
+// /etc/greetd/jff-greeter.kdl
+// Deliberately no `binds` block: no hotkeys on the login screen. Keep this file valid and
+// readable, or jff falls back to its built-in binds (which include a terminal).
+power-key "ignore"
+keyboard {
+    // xkb { layout "br", variant "abnt2", }
+}
+sh-autostart "ADW_DISABLE_PORTAL=1 GTK_A11Y=none jfdm; jff msg quit"

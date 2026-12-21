@@ -1,0 +1,12 @@
+/target/
+
+# editor and OS files
+*.swp
+*~
+.vscode/
+.idea/
+.DS_Store
+
+# backups and logs
+*.bak
+*.log
