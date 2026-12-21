@@ -173,6 +173,23 @@ fn refresh_layout(button: &gtk::Button, next: bool) {
     });
 }
 
+/// People who can log in: regular UIDs with a real shell, from /etc/passwd.
+fn users() -> Vec<String> {
+    let passwd = fs::read_to_string("/etc/passwd").unwrap_or_default();
+    passwd
+        .lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split(':').collect();
+            let [name, _, uid, _, _, _, shell] = fields[..] else {
+                return None;
+            };
+            let regular = (1000..=60000).contains(&uid.parse::<u32>().ok()?);
+            let login = !shell.ends_with("/nologin") && !shell.ends_with("/false");
+            (regular && login).then(|| name.to_string())
+        })
+        .collect()
+}
+
 fn build_ui(app: &adw::Application, dry_run: bool) {
     let user_file = env::var("JFDM_USER_FILE").unwrap_or_else(|_| USER_FILE.into());
     let remembered = fs::read_to_string(&user_file).unwrap_or_default();
@@ -225,6 +242,29 @@ fn build_ui(app: &adw::Application, dry_run: bool) {
     let form = gtk::Box::new(gtk::Orientation::Vertical, 10);
     form.set_width_request(300);
     form.append(&username);
+    // One user is filled in. Several get a dropdown that drives the hidden entry.
+    let users = users();
+    if users.len() == 1 && username.text().is_empty() {
+        username.set_text(&users[0]);
+    } else if users.len() > 1 {
+        let names: Vec<&str> = users.iter().map(String::as_str).collect();
+        let picker = gtk::DropDown::from_strings(&names);
+        let index = users
+            .iter()
+            .position(|u| u.as_str() == username.text().as_str())
+            .unwrap_or(0);
+        picker.set_selected(index as u32);
+        username.set_text(&users[index]);
+        username.set_visible(false);
+        let (username, password) = (username.clone(), password.clone());
+        picker.connect_selected_notify(move |picker| {
+            if let Some(user) = users.get(picker.selected() as usize) {
+                username.set_text(user);
+                password.set_text("");
+            }
+        });
+        form.append(&picker);
+    }
     form.append(&password);
     form.append(&session);
     form.append(&button);
