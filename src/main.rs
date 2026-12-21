@@ -132,6 +132,47 @@ fn main() -> glib::ExitCode {
     app.run_with_args::<&str>(&[])
 }
 
+/// "br abnt2" for the active layout in the reply of `jff msg keyboard-layouts`.
+fn layout_label(json: &str) -> Option<String> {
+    let active = json.split_once("\"active\":")?.1.split(',').next()?;
+    let entry = json
+        .split("{\"index\":")
+        .skip(1)
+        .find(|e| e.split(',').next() == Some(active))?;
+    let field = |key: &str| {
+        let (_, rest) = entry.split_once(&format!("\"{key}\":\""))?;
+        rest.split('"').next()
+    };
+    let name = field("code").or_else(|| field("name"))?;
+    Some(match field("variant") {
+        Some(variant) => format!("{name} {variant}"),
+        None => name.to_string(),
+    })
+}
+
+/// Ask jff for the layout, or with `next` switch first. The button stays hidden without jff.
+fn refresh_layout(button: &gtk::Button, next: bool) {
+    let button = button.clone();
+    glib::spawn_future_local(async move {
+        let label = gio::spawn_blocking(move || {
+            let args: &[&str] = if next {
+                &["msg", "switch-layout", "next"]
+            } else {
+                &["msg", "keyboard-layouts"]
+            };
+            let output = Command::new("jff").args(args).output().ok()?;
+            layout_label(&String::from_utf8_lossy(&output.stdout))
+        })
+        .await
+        .ok()
+        .flatten();
+        if let Some(label) = &label {
+            button.set_label(label);
+        }
+        button.set_visible(label.is_some());
+    });
+}
+
 fn build_ui(app: &adw::Application, dry_run: bool) {
     let user_file = env::var("JFDM_USER_FILE").unwrap_or_else(|_| USER_FILE.into());
     let remembered = fs::read_to_string(&user_file).unwrap_or_default();
@@ -255,9 +296,30 @@ fn build_ui(app: &adw::Application, dry_run: bool) {
         power.append(&b);
     }
 
+    let layout = gtk::Button::builder()
+        .tooltip_text("Keyboard layout (click to switch)")
+        .css_classes(["flat", "power"])
+        .halign(gtk::Align::Start)
+        .valign(gtk::Align::End)
+        .margin_start(24)
+        .margin_bottom(24)
+        .visible(false)
+        .build();
+    layout.connect_clicked(|b| refresh_layout(b, true));
+    refresh_layout(&layout, false);
+    {
+        // Layout hotkeys change it behind our back, so look again every second.
+        let layout = layout.clone();
+        glib::timeout_add_seconds_local(1, move || {
+            refresh_layout(&layout, false);
+            glib::ControlFlow::Continue
+        });
+    }
+
     let root = gtk::Overlay::new();
     root.set_child(Some(&column));
     root.add_overlay(&power);
+    root.add_overlay(&layout);
     let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("jfdm")
